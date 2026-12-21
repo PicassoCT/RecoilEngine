@@ -83,22 +83,12 @@ bool CIconHandler::UpdateAtlasData(size_t atlasIdx)
 		const auto iconIndex = iconsMap[iconName];
 		const auto& iconData = iconsData[iconIndex];
 
-		if (iconData.GetAtlasIndex() != atlasIdx)
+		if (iconData.GetName() != iconName || iconData.GetAtlasIndex() != atlasIdx)
 			continue;
 
 		if (!atlas->AddTexFromFile(iconName, iconData.GetFileName(), iconData.GetSrcTexCoords())) {
 			LOG_L(L_WARNING, "[CIconHandler::%s] Failed to load icon=%s, bitmap=%s", __func__, iconName.c_str(), iconData.GetFileName().c_str());
 			invalidIcons.emplace(iconName);
-		}
-	}
-
-	// everything above was loaded from a single image atlas, no need to run CTextureRenderAtlas machinery
-	if (auto allFiles = atlas->GetAllFileNames(); allFiles.size() == 1) {
-		const auto& uniqueSubTexMap = atlas->GetUniqueSubTexMap();
-		for (const auto& [iconName, uniqSubTexName] : atlas->GetNameToUniqueSubTexMap()) {
-			auto it = uniqueSubTexMap.find(uniqSubTexName);
-			auto& item = iconsData[*iconsMap.try_get(iconName)];
-			item.SetTexCoords(AtlasedTexture{ it->second.subTexCoords, 0 });
 		}
 	}
 
@@ -108,14 +98,27 @@ bool CIconHandler::UpdateAtlasData(size_t atlasIdx)
 		invalidIcons.erase(it);
 	}
 
-	if (!atlas->CalculateAtlas()) {
-		atlas = nullptr;
-		return false;
-	}
+	// One source texture is uploaded directly. Its UVs are already final.
+	if (atlas->GetAllFileNames().size() == 1) {
+		const auto& unique = atlas->GetUniqueSubTexMap();
+		for (const auto& [name, key] : atlas->GetNameToUniqueSubTexMap()) {
+			auto& item = iconsData[*iconsMap.try_get(name)];
+			item.SetTexCoords(AtlasedTexture{unique.at(key).subTexCoords, static_cast<uint32_t>(atlasIdx)});
+		}
+	} else {
+		if (!atlas->CalculateAtlas()) {
+			atlas = nullptr;
+			return false;
+		}
 
-	for (const auto& [iconName, _] : atlas->GetNameToUniqueSubTexMap()) {
-		auto& item = iconsData[*iconsMap.try_get(iconName)];
-		item.SetTexCoords(atlas->GetTexture(iconName));
+		for (const auto& [iconName, _] : atlas->GetNameToUniqueSubTexMap()) {
+			auto& item = iconsData[*iconsMap.try_get(iconName)];
+			// The allocator page is relative to this atlas. The icon shader
+			// uses pageNum to select the static or Lua texture instead.
+			auto coords = atlas->GetTexture(iconName);
+			coords.pageNum = atlasIdx;
+			item.SetTexCoords(coords);
+		}
 	}
 
 	const auto& defTC = iconsData[defaultIconIdx].GetTexCoords();
@@ -185,7 +188,7 @@ void CIconHandler::LoadIcons(const std::string& filename)
 		const auto iconTable = iconTypes.SubTable(iconName);
 		AddIcon(0,
 			iconName,
-			iconTable.GetString("bitmap", ""),
+			iconTable.GetString("bitmap", iconName == "default" ? "bitmaps/defaultradardot.png" : ""),
 			iconTable.GetFloat("size", 1.0f),
 			iconTable.GetFloat("distance", 1.0f),
 			iconTable.GetBool("radiusAdjust", false),
@@ -214,12 +217,20 @@ bool CIconHandler::AddIcon(
 	float drawOrder
 ) {
 	auto it = iconsMap.find(iconName);
-	if (it != iconsMap.end()) {
-		FreeIcon(iconName);
-	} else {
+	// Replacing a definition must preserve the slot cached by existing units.
+	// FreeIcon redirects names to the shared default, which must never be
+	// used as the storage for a replacement.
+	if (it == iconsMap.end()) {
 		it = iconsMap.emplace(iconName, iconsData.size()).first;
 		iconsData.emplace_back();
+	} else if (it->second == defaultIconIdx && iconName != "default") {
+		it->second = iconsData.size();
+		iconsData.emplace_back();
+	} else {
+		drawOrderIconCount -= (iconsData[it->second].GetDrawOrder() != 0.0f);
 	}
+	atlasNeedsUpdate.set(atlasIndex);
+	atlases[atlasIndex].reset();
 
 	iconsData[it->second] = IconData{
 		iconName,
@@ -246,11 +257,12 @@ bool CIconHandler::FreeIcon(const std::string& iconName)
 
 	auto it = iconsMap.find(iconName);
 
-	if (it == iconsMap.end())
+	if (it == iconsMap.end() || it->second == defaultIconIdx)
 		return false;
 
 	if (const auto& ai = iconsData[it->second].GetAtlasIndex(); ai > 0) {
 		atlasNeedsUpdate.set(ai);
+		atlases[ai].reset();
 	}
 
 	drawOrderIconCount -= (iconsData[it->second].GetDrawOrder() != 0.0f);
