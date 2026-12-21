@@ -10,7 +10,7 @@ layout (location = 5) in uvec3 bonesInfo; //boneIDsLow, boneWeights, boneIDsHigh
 layout (location = 6) in uvec4 instData;
 // u32 matOffset
 // u32 uniOffset
-// u32 {paletteIndex[0:10], reserved[11:15], numPieces[16:31]}
+// u32 {paletteIndex[0:10], pieceFade[11:15], numPieces[16:31]}
 // u32 bposeMatOffset
 
 layout(std140, binding = 0) uniform UniformMatrixBuffer {
@@ -314,8 +314,11 @@ void GetModelSpaceVertex(out vec4 msPosition, out vec3 msNormal)
 	msNormal   /= wSum;
 }
 
+flat out float pieceFade;
+
 void main(void)
 {
+	pieceFade = float((instData.z >> 11u) & 31u) / 31.0;
 	vec4 modelPos;
 	vec3 modelNormal;
 	GetModelSpaceVertex(modelPos, modelNormal);

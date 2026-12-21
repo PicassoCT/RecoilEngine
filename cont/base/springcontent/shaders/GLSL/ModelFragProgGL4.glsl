@@ -90,8 +90,17 @@ vec3 GetShadowMult(vec3 shadowCoord, float NdotL) {
 #define NORM2SNORM(value) (value * 2.0 - 1.0)
 #define SNORM2NORM(value) (value * 0.5 + 0.5)
 
+flat in float pieceFade;
+
 void main(void)
 {
+	// Opaque depth coverage. Only transitional instances run the dither.
+	if (pieceFade > 0.0) {
+		float noise = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+		if (noise < pieceFade)
+			discard;
+	}
+
 	vec4 texColor1 = texture(tex1, uvCoord.xy);
 	vec4 texColor2 = texture(tex2, uvCoord.xy);
 

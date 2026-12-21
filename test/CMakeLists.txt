@@ -176,6 +176,10 @@ endif()
 	add_spring_test(${test_name} "${test_src}" "${test_libs}" "-DNOT_USING_CREG")
 
 ################################################################################
+### PieceInstancing
+	add_spring_test(PieceInstancing "engine/Rendering/testPieceInstancing.cpp;${test_Catch_main}" "" "")
+
+################################################################################
 ### DDSFloat
 	set(test_name DDSFloat)
 	set(test_src

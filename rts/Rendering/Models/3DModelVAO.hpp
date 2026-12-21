@@ -2,6 +2,8 @@
 #pragma once
 
 #include <memory>
+#include <unordered_map>
+#include <vector>
 
 #include "Rendering/Models/VertexData.hpp"
 #include "Rendering/GL/myGL.h"
@@ -54,6 +56,8 @@ public:
 	void ProcessIndicies(S3DModel* model);
 	void CreateVAO();
 	void UploadVBOs();
+
+	bool SetPieceInstancing(int defID, const S3DModel* model, const std::vector<float>& thresholds, float width);
 
 	void SetSafeToDeleteVectors() { safeToDeleteVectors = true; };
 
@@ -123,7 +127,20 @@ private:
 private:
 	bool safeToDeleteVectors = false;
 
-	uint32_t batchedBaseInstance   = 0;
+	struct PieceBatch {
+		SIndexAndCount range;
+		float threshold;
+		std::vector<SInstanceData> instances;
+	};
+	struct PieceModel {
+		const S3DModel* model;
+		float width;
+		std::vector<PieceBatch> batches;
+	};
+	std::unordered_map<int, PieceModel> pieceModels;
+	std::vector<PieceBatch*> pendingPieces;
+	bool AddPieces(const CUnit* unit, PieceModel& layout);
+
 	uint32_t immediateBaseInstance = 0; //note relative index
 
 	size_t vertUploadIndex = 0;

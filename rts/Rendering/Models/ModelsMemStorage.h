@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "ModelsMemStorageDefs.h"
+#include "PieceInstancing.hpp"
 #include "ModelsLock.h"
 #include "System/Transform.hpp"
 #include "System/MemPoolTypes.h"
@@ -109,6 +110,7 @@ public:
 		//swap to prevent dealloc on dying object, yet enable destructor to do its thing on valid object
 		std::swap(firstElem, smma.firstElem);
 		std::swap(numElems , smma.numElems );
+		visiblePieces.swap(smma.visiblePieces);
 
 		return *this;
 	}
@@ -139,6 +141,19 @@ public:
 
 		transformsMemStorage.UpdateForced(firstElem + offset, std::forward<MyTypeLike>(newValue));
 	}
+
+	// Only units that have actually submitted by piece need a visibility cache.
+	void CheckPieceVisibility(size_t i, bool visible) {
+		if (visiblePieces)
+			visiblePieces->CheckVisibility((*this)[2 * i + 3].s != 0.0f, visible);
+	}
+
+	const std::vector<uint32_t>& GetVisiblePieces() const {
+		assert(Valid() && numElems >= 2 && numElems % 2 == 0);
+		if (!visiblePieces)
+			visiblePieces = std::make_unique<PieceInstancing::VisiblePieces>();
+		return visiblePieces->Get(*this, numElems / 2 - 1);
+	}
 public:
 	static const ScopedTransformMemAlloc& Dummy() {
 		static ScopedTransformMemAlloc dummy;
@@ -148,6 +163,7 @@ public:
 private:
 	std::size_t firstElem = TransformsMemStorage::INVALID_INDEX;
 	std::size_t numElems  = 0u;
+	mutable std::unique_ptr<PieceInstancing::VisiblePieces> visiblePieces;
 };
 
 ////////////////////////////////////////////////////////////////////

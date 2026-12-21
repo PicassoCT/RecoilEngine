@@ -17,6 +17,9 @@
 #include "System/StringUtil.h"
 #include "System/TypeToStr.h"
 #include "Rendering/GlobalRendering.h"
+#include "Rendering/Models/3DModelVAO.hpp"
+#include "Rendering/Models/3DModel.hpp"
+#include "Sim/Units/UnitDefHandler.h"
 #include "Rendering/Models/ModelsMemStorage.h"
 #include "Rendering/Models/ModelsMemStorageDefs.h"
 #include "Rendering/UniformConstants.h"
@@ -24,6 +27,7 @@
 #include <string>
 #include <vector>
 #include <algorithm>
+#include <cmath>
 
 int   intUniformArrayBuf[1024] = {0   };
 float fltUniformArrayBuf[1024] = {0.0f};
@@ -59,6 +63,7 @@ bool LuaShaders::PushEntries(lua_State* L)
 	REGISTER_LUA_CFUNC(GetEngineModelUniformDataDef);
 	REGISTER_LUA_CFUNC(GetEngineModelUniformDataSize);
 
+	REGISTER_LUA_CFUNC(SetUnitDefPieceInstancing);
 	REGISTER_LUA_CFUNC(SetUnitBufferUniforms);
 	REGISTER_LUA_CFUNC(SetFeatureBufferUniforms);
 
@@ -1048,6 +1053,73 @@ namespace {
 		lua_pushnumber(L, size);
 		return 1;
 	}
+}
+
+static bool ConfigurePieceInstancing(lua_State* L)
+{
+	const int id = luaL_checkint(L, 1);
+	if (!S3DModelVAO::IsValid() || globalRendering == nullptr || !globalRendering->haveGL4 || unitDefHandler == nullptr || LuaOpenGL::IsDrawingEnabled(L))
+		return false;
+
+	const auto* def = unitDefHandler->GetUnitDefByID(id);
+	if (def == nullptr)
+		return false;
+
+	auto& vao = S3DModelVAO::GetInstance();
+	if (lua_isnoneornil(L, 2)) {
+		vao.SetPieceInstancing(id, nullptr, {}, 0.0f);
+		return false;
+	}
+
+	const auto* model = def->model;
+	if (model == nullptr || model->loadStatus != S3DModel::LOADED)
+		return false;
+	if (!lua_istable(L, 2) || lua_objlen(L, 2) != model->pieceObjects.size())
+		return false;
+
+	if (lua_type(L, 3) != LUA_TNUMBER)
+		return false;
+	const float width = lua_tofloat(L, 3);
+	if (!std::isfinite(width) || width <= 0.0f)
+		return false;
+
+	std::vector<float> thresholds(model->pieceObjects.size());
+	for (size_t i = 0; i < thresholds.size(); ++i) {
+		lua_rawgeti(L, 2, i + 1);
+		if (lua_type(L, -1) != LUA_TNUMBER) {
+			lua_pop(L, 1);
+			return false;
+		}
+		thresholds[i] = lua_tofloat(L, -1);
+		lua_pop(L, 1);
+		if (!std::isfinite(thresholds[i]) || thresholds[i] < 0.0f)
+			return false;
+	}
+
+	return vao.SetPieceInstancing(id, model, thresholds, width);
+}
+
+/***
+ * Batch script-visible pieces of a unit definition by mesh range in the GL4 unit drawer.
+ * Intended for modular models with many hidden pieces. Call outside draw call-ins once the
+ * model is loaded. Pass nil as the second argument to restore whole-model drawing on shutdown.
+ *
+ * The table follows Spring.GetUnitPieceList order (one-based). A zero threshold keeps a
+ * visible piece at all distances. For positive thresholds, screen coverage increases from
+ * zero at the threshold to full at threshold + fadeWidth. The scale is the fraction of the
+ * viewport height occupied by one world unit at the unit origin in the player camera.
+ * The shadow pass uses the same scale. Immediate draws and custom Lua renderers are unchanged.
+ *
+ * @function gl.SetUnitDefPieceInstancing
+ * @param unitDefID UnitDefID
+ * @param thresholds number[]? Dense array of finite, non-negative thresholds, or nil to disable.
+ * @param fadeWidth number? Positive, finite transition width when enabling.
+ * @return boolean registered True on successful registration. Invalid input returns false without replacing an existing registration.
+ */
+int LuaShaders::SetUnitDefPieceInstancing(lua_State* L)
+{
+	lua_pushboolean(L, ConfigurePieceInstancing(L));
+	return 1;
 }
 
 /***

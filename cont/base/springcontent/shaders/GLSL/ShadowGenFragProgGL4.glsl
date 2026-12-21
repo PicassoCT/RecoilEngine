@@ -18,7 +18,16 @@ bool AlphaDiscard(float a) {
 	return ((alphaTestGT + alphaTestLT + alphaCtrl.w) == 0.0);
 }
 
+flat in float pieceFade;
+
 void main() {
+	// Opaque depth coverage. Only transitional instances run the dither.
+	if (pieceFade > 0.0) {
+		float noise = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+		if (noise < pieceFade)
+			discard;
+	}
+
 	if (AlphaDiscard(texture(tex2, uvCoord.xy).a))
 		discard;
 }

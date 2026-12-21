@@ -155,7 +155,7 @@ struct SInstanceData {
 
 	uint32_t matOffset;
 	uint32_t uniOffset;
-	std::array<uint16_t, 2> info; // u32 {paletteIndex[0:10], reserved[11:15], numPieces[16:31]}
+	std::array<uint16_t, 2> info; // u32 {paletteIndex[0:10], pieceFade[11:15], numPieces[16:31]}
 	uint32_t bposeMatOffset;
 };
 

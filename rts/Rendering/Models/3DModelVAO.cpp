@@ -8,6 +8,10 @@
 #include "3DModel.hpp"
 #include "3DModelPiece.hpp"
 #include "IModelParser.h"
+#include "Game/Camera.h"
+#include "Game/CameraHandler.h"
+#include "PieceInstancing.hpp"
+#include "Rendering/Units/UnitDrawer.h"
 #include "Rendering/ModelsDataUploader.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -374,6 +378,69 @@ bool S3DModelVAO::AddToSubmission(const S3DModel* model, uint16_t paletteIndex)
 	return AddToSubmissionImpl(model, model->indxStart, model->indxCount, paletteIndex);
 }
 
+bool S3DModelVAO::SetPieceInstancing(int defID, const S3DModel* model, const std::vector<float>& thresholds, float width)
+{
+	// A material bin must finish before its layout can be replaced.
+	if (!pendingPieces.empty())
+		return false;
+	if (model == nullptr) {
+		pieceModels.erase(defID);
+		return false;
+	}
+
+	if (thresholds.size() != model->pieceObjects.size())
+		return false;
+
+	auto& layout = pieceModels[defID];
+	layout.model = model;
+	layout.width = width;
+	layout.batches.resize(model->pieceObjects.size());
+	for (size_t i = 0; i < layout.batches.size(); ++i) {
+		const auto* piece = model->GetPiece(i);
+		auto& batch = layout.batches[i];
+		batch.range = SIndexAndCount(piece->indxStart, piece->indxCount);
+		batch.threshold = thresholds[i];
+	}
+	return true;
+}
+
+bool S3DModelVAO::AddPieces(const CUnit* unit, PieceModel& layout)
+{
+	const auto& transforms = CUnitDrawer::GetTransformMemAlloc(unit);
+	const auto bindPose = transformsUploader.GetElemOffset(unit->model);
+	if (!transforms.Valid() || bindPose == TransformsMemStorage::INVALID_INDEX)
+		return false;
+
+	// Use the same player's projection for shadows, reflections and color.
+	const auto* cam = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
+	const float depth = (unit->drawPos - cam->GetPos()).dot(cam->GetDir());
+	const float span = 0.5f / (std::max(depth, 1.0f) * cam->GetTanHalfFov());
+	const auto uni = modelUniformsStorage.GetObjOffset(unit);
+
+	// The original bone indices address the same interpolated transforms in every batch.
+	for (const uint32_t index: transforms.GetVisiblePieces()) {
+		auto& batch = layout.batches[index];
+		if (batch.range.count == 0)
+			continue;
+
+		const auto fade = PieceInstancing::Fade(span, batch.threshold, layout.width);
+		if (fade == PieceInstancing::MAX_FADE)
+			continue;
+
+		if (batch.instances.empty())
+			pendingPieces.push_back(&batch);
+
+		batch.instances.emplace_back(
+			static_cast<uint32_t>(transforms.GetOffset()),
+			PieceInstancing::Pack(unit->paletteIndex, fade),
+			static_cast<uint16_t>(unit->model->numPieces),
+			static_cast<uint32_t>(uni),
+			static_cast<uint32_t>(bindPose)
+		);
+	}
+	return true;
+}
+
 bool S3DModelVAO::AddToSubmission(const CUnit* unit)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -381,6 +448,12 @@ bool S3DModelVAO::AddToSubmission(const CUnit* unit)
 
 	const S3DModel* model = unit->model;
 	assert(model);
+
+	if (!pieceModels.empty()) {
+		const auto it = pieceModels.find(unit->unitDef->id);
+		if (it != pieceModels.end() && it->second.model == model)
+			return AddPieces(unit, it->second);
+	}
 
 	return AddToSubmissionImpl(unit, model->indxStart, model->indxCount, unit->paletteIndex);
 }
@@ -427,49 +500,48 @@ bool S3DModelVAO::AddStaticInstance(const S3DModel* model, uint32_t worldTransfo
 void S3DModelVAO::Submit(GLenum mode, bool bindUnbind)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	static std::vector<SDrawElementsIndirectCommand> submitCmds;
-	submitCmds.clear();
-
-	batchedBaseInstance = 0u;
-
-	static std::vector<SInstanceData> allRenderModelData;
-	allRenderModelData.reserve(INSTANCE_BUFFER_NUM_BATCHED);
-	allRenderModelData.clear();
-
-	for (const auto& [indxCount, renderModelData] : modelDataToInstance) {
-		if (allRenderModelData.size() + renderModelData.size() >= INSTANCE_BUFFER_NUM_BATCHED)
-			continue;
-
-		SDrawElementsIndirectCommand scmd{
-			indxCount.count,
-			static_cast<uint32_t>(renderModelData.size()),
-			indxCount.index,
-			0u,
-			batchedBaseInstance
-		};
-
-		submitCmds.emplace_back(scmd);
-
-		allRenderModelData.insert(allRenderModelData.end(), renderModelData.cbegin(), renderModelData.cend());
-		batchedBaseInstance += renderModelData.size();
-	}
-
-	if (submitCmds.empty())
+	if (modelDataToInstance.empty() && pendingPieces.empty())
 		return;
 
-	instVBO.Bind();
-	instVBO.SetBufferSubData(allRenderModelData);
-	instVBO.Unbind();
+	static std::vector<SDrawElementsIndirectCommand> commands;
+	static std::vector<SInstanceData> instances;
+	instances.reserve(INSTANCE_BUFFER_NUM_BATCHED);
 
 	if (bindUnbind)
 		Bind();
 
-	glMultiDrawElementsIndirect(mode, GL_UNSIGNED_INT, submitCmds.data(), submitCmds.size(), sizeof(SDrawElementsIndirectCommand));
+	const auto flush = [this, mode]() {
+		if (commands.empty())
+			return;
+		instVBO.Bind();
+		instVBO.SetBufferSubData(instances);
+		instVBO.Unbind();
+		glMultiDrawElementsIndirect(mode, GL_UNSIGNED_INT, commands.data(), commands.size(), sizeof(SDrawElementsIndirectCommand));
+		commands.clear();
+		instances.clear();
+	};
+
+	// Split even a single oversized group. The adjacent immediate-mode
+	// region of instVBO must never be overwritten by a crowded view.
+	const auto append = [&flush](const SIndexAndCount& range, const std::vector<SInstanceData>& group) {
+		PieceInstancing::AppendGroup(instances.size(), group.size(), INSTANCE_BUFFER_NUM_BATCHED, [&](size_t i, size_t n) {
+			commands.emplace_back(range.count, static_cast<uint32_t>(n), range.index, 0u, static_cast<uint32_t>(instances.size()));
+			instances.insert(instances.end(), group.begin() + i, group.begin() + i + n);
+		}, flush);
+	};
+
+	for (const auto& entry: modelDataToInstance)
+		append(entry.first, entry.second);
+	for (auto* batch: pendingPieces) {
+		append(batch->range, batch->instances);
+		batch->instances.clear();
+	}
+	flush();
+	pendingPieces.clear();
+	modelDataToInstance.clear();
 
 	if (bindUnbind)
 		Unbind();
-
-	modelDataToInstance.clear();
 }
 
 template<typename TObj>

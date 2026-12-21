@@ -184,6 +184,9 @@ inline void CModelDrawerDataBase<T>::UpdateObjectTrasform(const T* o)
 		if likely(!lmp.GetWasUpdated())
 			continue;
 
+		if constexpr (std::is_same_v<T, CUnit>)
+			stma.CheckPieceVisibility(i, lmp.GetScriptVisible());
+
 		if unlikely(!lmp.GetScriptVisible()) {
 			stma.UpdateForced(2 * (1 + i) + 0, Transform::Zero());
 			stma.UpdateForced(2 * (1 + i) + 1, Transform::Zero());
