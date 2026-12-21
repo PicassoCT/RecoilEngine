@@ -103,7 +103,7 @@ bool CIconHandler::UpdateAtlasData(size_t atlasIdx)
 		const auto& unique = atlas->GetUniqueSubTexMap();
 		for (const auto& [name, key] : atlas->GetNameToUniqueSubTexMap()) {
 			auto& item = iconsData[*iconsMap.try_get(name)];
-			item.SetTexCoords(AtlasedTexture{unique.at(key).subTexCoords, static_cast<uint32_t>(atlasIdx)});
+			item.SetTexCoords(AtlasedTexture{unique.find(key)->second.subTexCoords, static_cast<uint32_t>(atlasIdx)});
 		}
 	} else {
 		if (!atlas->CalculateAtlas()) {
