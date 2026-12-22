@@ -7,6 +7,7 @@
 #include "System/EventClient.h"
 //FIXME#include "LuaArrays.h"
 #include "LuaContextData.h"
+#include "LuaGCPacing.h"
 #include "LuaHashString.h"
 #include "lib/lua/include/LuaInclude.h" //FIXME needed for GetLuaContextData
 
@@ -371,6 +372,7 @@ class CLuaHandle : public CEventClient
 		lua_State* L;
 		lua_State* L_GC;
 		luaContextData D;
+		LuaGCPacing gcPacing;
 
 		std::string killMsg;
 

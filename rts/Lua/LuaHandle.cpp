@@ -4445,8 +4445,23 @@ void CLuaHandle::CollectGarbage(bool forced)
 	const float gcMemLoadMult = D.gcCtrl.baseMemLoadMult;
 	const float gcRunTimeMult = D.gcCtrl.baseRunTimeMult;
 
-	if (!forced && spring_lua_alloc_skip_gc(gcMemLoadMult))
-		return;
+	const auto deferNextCycle = [this]() {
+		if (!gcPacing.IsWaiting())
+			return false;
+
+		SLuaAllocState stats{};
+		spring_lua_alloc_get_stats(&stats);
+		return gcPacing.Defer(D.allocState.allocedBytes.load(), stats.allocedBytes.load(), SLuaAllocLimit::MAX_ALLOC_BYTES);
+	};
+
+	if (forced) {
+		gcPacing = {};
+	} else {
+		// Keep the existing random schedule, including one draw per request.
+		const bool skip = spring_lua_alloc_skip_gc(gcMemLoadMult);
+		if (deferNextCycle() || skip)
+			return;
+	}
 
 	LUA_CALL_IN_CHECK_NAMED(L, (GetLuaContextData(L)->synced)? "Lua::CollectGarbage::Synced": "Lua::CollectGarbage::Unsynced");
 
@@ -4482,6 +4497,14 @@ void CLuaHandle::CollectGarbage(bool forced)
 		const int gcMemFootPrintDif = gcMemFootPrintNow - gcMemFootPrint;
 
 		gcMemFootPrint = gcMemFootPrintNow;
+
+		// Only pace simulation heaps. Under memory pressure the next cycle
+		// can still use the remainder of this same batch.
+		if (!forced && D.synced) {
+			gcPacing.FinishCycle(D.allocState.allocedBytes.load());
+			if (deferNextCycle())
+				break;
+		}
 
 		// early-exit if cycle didn't free any memory
 		if (gcMemFootPrintDif == 0)

@@ -176,6 +176,10 @@ endif()
 	add_spring_test(${test_name} "${test_src}" "${test_libs}" "-DNOT_USING_CREG")
 
 ################################################################################
+### LuaGCPacing
+	add_spring_test(LuaGCPacing "engine/System/testLuaGCPacing.cpp;${test_Catch_main}" "" "")
+
+################################################################################
 ### PieceTransformHistory
 	add_spring_test(PieceTransformHistory "engine/Rendering/testPieceTransformHistory.cpp;${test_Catch_main}" "" "")
 
