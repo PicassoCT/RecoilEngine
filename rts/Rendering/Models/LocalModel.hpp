@@ -5,6 +5,7 @@
 #include <cstdint>
 
 #include "LocalModelPiece.hpp"
+#include "PieceTransformHistory.hpp"
 #include "Sim/Misc/CollisionVolume.h"
 #include "Lua/LuaObjectMaterial.h"
 
@@ -52,6 +53,8 @@ struct LocalModel
 	void SetModel(const S3DModel* model, bool initialize = true);
 	void SetLODCount(unsigned int lodCount);
 	void UpdateBoundingVolume();
+	void QueuePieceTransform(uint32_t index) { pieceHistory.Mark(index); }
+	void SavePrevPieceTransforms();
 
 	void GetBoundingBoxVerts(std::vector<float3>& verts) const {
 		verts.resize(8 + 2); GetBoundingBoxVerts(&verts[0]);
@@ -94,5 +97,6 @@ private:
 	// custom Lua-set material this model should be rendered with
 	LuaObjectMaterialData luaMaterialData;
 
+	PieceTransformHistory pieceHistory;
 	bool needsBoundariesRecalc = true;
 };

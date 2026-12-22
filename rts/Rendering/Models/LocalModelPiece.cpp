@@ -79,6 +79,9 @@ LocalModelPiece::~LocalModelPiece()
 void LocalModelPiece::SetDirty() {
 	RECOIL_DETAILED_TRACY_ZONE;
 	dirty = true;
+	// SetDirty visits the affected subtree, even for hidden pieces. Snapshot
+	// each final pose at the next tick boundary, including the last animation tick.
+	localModel->QueuePieceTransform(GetLModelPieceIndex());
 
 	for (LocalModelPiece* child: children) {
 		if (child->dirty)

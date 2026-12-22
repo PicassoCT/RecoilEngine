@@ -11,6 +11,7 @@ CR_REG_METADATA(LocalModel, (
 
 	CR_MEMBER(boundingVolume),
 	CR_IGNORED(luaMaterialData),
+	CR_IGNORED(pieceHistory),
 	CR_MEMBER(needsBoundariesRecalc)
 ))
 
@@ -54,14 +55,18 @@ void LocalModel::SetModel(const S3DModel* model, bool initialize)
 	assert(model != nullptr);
 	assert(model->numPieces >= 1);
 
+	pieceHistory.Reset(model->numPieces);
+
 	if (!initialize) {
 		assert(pieces.size() == model->numPieces);
 
-		// PostLoad; only update the pieces
+		// Preserve the saved pair until the next tick, then settle all pieces
+		// once. The transient history mask is not stored in a savegame.
 		for (size_t n = 0; n < pieces.size(); n++) {
 			S3DModelPiece* omp = model->GetPiece(n);
 
 			pieces[n].original = omp;
+			pieceHistory.Mark(static_cast<uint32_t>(n));
 		}
 
 		pieces[0].UpdateChildTransformRec(true);
@@ -116,6 +121,13 @@ LocalModelPiece* LocalModel::CreateLocalModelPieces(const S3DModelPiece* mpParen
 	return lmpParent;
 }
 
+
+void LocalModel::SavePrevPieceTransforms()
+{
+	pieceHistory.Consume([this](uint32_t index) {
+		pieces[index].SavePrevModelSpaceTransform();
+	});
+}
 
 void LocalModel::UpdateBoundingVolume()
 {
