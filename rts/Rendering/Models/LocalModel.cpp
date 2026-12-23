@@ -124,8 +124,7 @@ LocalModelPiece* LocalModel::CreateLocalModelPieces(const S3DModelPiece* mpParen
 
 void LocalModel::UpdateDirtyPieceTransforms()
 {
-	// CreateLocalModelPieces stores parents before their descendants. Walk
-	// the model itself, since COB scripts can omit pieces or reorder them.
+	// Walk the model itself, since COB scripts can omit pieces or reorder them.
 	const Transform identity{};
 	pieceHistory.VisitPending([this, &identity](uint32_t index) {
 		auto& piece = pieces[index];
@@ -133,12 +132,14 @@ void LocalModel::UpdateDirtyPieceTransforms()
 		if (!piece.GetDirty())
 			return;
 
+		// Model order normally visits parents first. SetUnitPieceParent can
+		// move a child ahead of its new parent, so resolve that chain on demand.
 		const auto* parent = piece.parent;
-		assert(parent == nullptr || !parent->GetDirty());
+		const auto& parentTransform = parent ? parent->GetModelSpaceTransform() : identity;
 		piece.SetDirtyRaw(false);
 		piece.SetWasUpdatedRaw(true);
 		piece.UpdatePieceSpaceTransform();
-		piece.UpdateModelSpaceTransform(parent ? parent->GetModelSpaceTransformRaw() : identity);
+		piece.UpdateModelSpaceTransform(parentTransform);
 	});
 }
 
