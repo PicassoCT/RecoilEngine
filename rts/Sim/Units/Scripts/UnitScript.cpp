@@ -8,6 +8,7 @@
 #include "CobInstance.h"
 #include "System/SafeUtil.h"
 #include "UnitScriptEngine.h"
+#include "Rendering/Models/LocalModel.hpp"
 
 #ifndef _CONSOLE
 
@@ -226,47 +227,21 @@ void CUnitScript::TickAllAnims(int deltaTime)
 	}
 
 	spring::VectorEraseIfAll(anims, [](const auto& ai) { return ai.done; });
-#if 1
-	// BFS pass
-	std::deque<std::pair<LocalModelPiece*, Transform>> q;
-	q.push_front({ rootPiece, Transform{} });
 
-	while (!q.empty()) {
-		// copy
-		auto [lmp, pTra] = q.front();
-		q.pop_front();
+	// CreateLocalModelPieces stores parents before their descendants. Walk
+	// the model itself, since COB scripts can omit pieces or reorder them.
+	const Transform identity{};
+	for (auto& piece: rootPiece->localModel->pieces) {
+		if (!piece.GetDirty())
+			continue;
 
-		if (lmp->GetDirty()) {
-			lmp->SetDirtyRaw(false);
-			lmp->SetWasUpdatedRaw(true);
-			lmp->UpdatePieceSpaceTransform();
-			lmp->UpdateModelSpaceTransform(pTra);
-		}
-
-		const Transform& modelTra = lmp->GetModelSpaceTransformRaw();
-
-		for (auto* child : lmp->children) {
-			q.push_back({ child, modelTra });
-		}
+		const auto* parent = piece.parent;
+		assert(parent == nullptr || !parent->GetDirty());
+		piece.SetDirtyRaw(false);
+		piece.SetWasUpdatedRaw(true);
+		piece.UpdatePieceSpaceTransform();
+		piece.UpdateModelSpaceTransform(parent ? parent->GetModelSpaceTransformRaw() : identity);
 	}
-#else
-	// DFS pass
-	auto WalkDFS = [](this auto&& self, LocalModelPiece* lmp, const Transform& pTra) -> void {
-		if (lmp->GetDirty()) {
-			lmp->SetDirtyRaw(false);
-			lmp->SetWasUpdatedRaw(true);
-			lmp->UpdatePieceSpaceTransform();
-			lmp->UpdateModelSpaceTransform(pTra);
-		}
-
-		const Transform& modelTra = lmp->GetModelSpaceTransformRaw();
-
-		for (auto* p : lmp->children)
-			self(p, modelTra);
-	};
-
-	WalkDFS(rootPiece, Transform{});
-#endif
 #ifdef _DEBUG
 	for (auto* p : pieces) {
 		// NOTE: p can actually be nullptr when the cob script mentions pieces that don't exist in the model!
