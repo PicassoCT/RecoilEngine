@@ -54,6 +54,7 @@ struct LocalModel
 	void SetLODCount(unsigned int lodCount);
 	void UpdateBoundingVolume();
 	void QueuePieceTransform(uint32_t index) { pieceHistory.Mark(index); }
+	void UpdateDirtyPieceTransforms();
 	void SavePrevPieceTransforms();
 
 	void GetBoundingBoxVerts(std::vector<float3>& verts) const {

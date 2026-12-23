@@ -60,3 +60,27 @@ TEST_CASE("Piece snapshots settle the last movement without depending on draw fr
 		}
 	}
 }
+
+TEST_CASE("Resolving pending poses keeps snapshots and later edits in model order")
+{
+	PieceTransformHistory history;
+	history.Reset(65538);
+	std::vector<uint32_t> visited;
+	const auto record = [&](uint32_t piece) { visited.push_back(piece); };
+
+	history.Mark(65537);
+	history.Mark(64);
+	history.Mark(63);
+	history.VisitPending(record);
+	CHECK(visited == std::vector<uint32_t>{63, 64, 65537});
+
+	visited.clear();
+	history.Mark(64);
+	history.Mark(0);
+	history.Consume(record);
+	CHECK(visited == std::vector<uint32_t>{0, 63, 64, 65537});
+
+	visited.clear();
+	history.VisitPending(record);
+	CHECK(visited.empty());
+}

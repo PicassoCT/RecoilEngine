@@ -228,20 +228,8 @@ void CUnitScript::TickAllAnims(int deltaTime)
 
 	spring::VectorEraseIfAll(anims, [](const auto& ai) { return ai.done; });
 
-	// CreateLocalModelPieces stores parents before their descendants. Walk
-	// the model itself, since COB scripts can omit pieces or reorder them.
-	const Transform identity{};
-	for (auto& piece: rootPiece->localModel->pieces) {
-		if (!piece.GetDirty())
-			continue;
+	rootPiece->localModel->UpdateDirtyPieceTransforms();
 
-		const auto* parent = piece.parent;
-		assert(parent == nullptr || !parent->GetDirty());
-		piece.SetDirtyRaw(false);
-		piece.SetWasUpdatedRaw(true);
-		piece.UpdatePieceSpaceTransform();
-		piece.UpdateModelSpaceTransform(parent ? parent->GetModelSpaceTransformRaw() : identity);
-	}
 #ifdef _DEBUG
 	for (auto* p : pieces) {
 		// NOTE: p can actually be nullptr when the cob script mentions pieces that don't exist in the model!

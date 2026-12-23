@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <bit>
 #include <cassert>
 #include <cstddef>
@@ -25,8 +26,9 @@ public:
 		pending = true;
 	}
 
-	template<typename Save>
-	void Consume(Save save)
+	// Updating current transforms must leave the next tick's snapshots pending.
+	template<typename Visit>
+	void VisitPending(Visit visit) const
 	{
 		if (!pending)
 			return;
@@ -38,12 +40,20 @@ public:
 				continue;
 
 			do {
-				save(static_cast<uint32_t>(i * 64 + std::countr_zero(bits)));
+				visit(static_cast<uint32_t>(i * 64 + std::countr_zero(bits)));
 				bits &= bits - 1;
 			} while (bits != 0);
-
-			words[i] = 0;
 		}
+	}
+
+	template<typename Save>
+	void Consume(Save save)
+	{
+		if (!pending)
+			return;
+
+		VisitPending(save);
+		std::fill(words.begin(), words.end(), 0);
 		pending = false;
 	}
 
