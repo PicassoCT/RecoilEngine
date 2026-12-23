@@ -102,7 +102,7 @@ void CSolidObject::PostLoad()
 	if ((model = def->LoadModel()) == nullptr)
 		return;
 
-	localModel.SetModel(model, false, def->usePieceBoundsCache);
+	localModel.SetModel(model, false, def);
 }
 
 

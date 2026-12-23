@@ -11,6 +11,7 @@
 #include "Lua/LuaObjectMaterial.h"
 
 struct S3DModel;
+struct SolidObjectDef;
 struct S3DModelPiece;
 
 struct LocalModel
@@ -51,9 +52,10 @@ struct LocalModel
 		DrawPiecesLOD(luaMaterialData.GetCurrentLOD());
 	}
 
-	void SetModel(const S3DModel* model, bool initialize = true, bool cacheBounds = false);
+	void SetModel(const S3DModel* model, bool initialize = true, const SolidObjectDef* def = nullptr);
 	void SetLODCount(unsigned int lodCount);
 	void UpdateBoundingVolume();
+	bool HasExcludedPieces() const { return excludeBegin != excludeEnd; }
 	void QueuePieceTransform(uint32_t index) {
 		pieceHistory.Mark(index);
 		pieceBounds.Mark(index);
@@ -104,5 +106,8 @@ private:
 
 	PieceTransformHistory pieceHistory;
 	PieceBoundsCache pieceBounds;
+	// Half-open range in the original depth-first model order.
+	uint32_t excludeBegin = 0;
+	uint32_t excludeEnd = 0;
 	bool needsBoundariesRecalc = true;
 };

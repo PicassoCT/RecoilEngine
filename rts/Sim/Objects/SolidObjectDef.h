@@ -69,6 +69,7 @@ public:
 	bool upright;
 	bool reclaimable;
 	bool usePieceBoundsCache = false;
+	std::string drawBoundsExcludeSubtree;
 
 	// must be mutable because models are lazy-loaded even for defs
 	mutable S3DModel* model;

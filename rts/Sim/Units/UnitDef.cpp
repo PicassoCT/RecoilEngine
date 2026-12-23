@@ -711,6 +711,9 @@ UnitDef::UnitDef(const LuaTable& udTable, const std::string& unitName, int id)
 	ParseCollisionVolume(udTable);
 	ParseSelectionVolume(udTable);
 	usePieceBoundsCache = udTable.GetBool("usePieceBoundsCache", false);
+	// The piece-tree broad phase needs the full model, including decoration.
+	if (!collisionVolume.DefaultToPieceTree() && !selectionVolume.DefaultToPieceTree())
+		drawBoundsExcludeSubtree = udTable.GetString("drawBoundsExcludeSubtree", "");
 
 	{
 		const LuaTable& buildsTable = udTable.SubTable("buildOptions");

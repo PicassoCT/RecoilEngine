@@ -3,6 +3,7 @@
 #include "3DModel.hpp"
 #include "3DModelPiece.hpp"
 #include "3DModelDefs.hpp"
+#include "Sim/Objects/SolidObjectDef.h"
 #include "System/Misc/TracyDefs.h"
 
 CR_BIND(LocalModel, )
@@ -13,6 +14,8 @@ CR_REG_METADATA(LocalModel, (
 	CR_IGNORED(luaMaterialData),
 	CR_IGNORED(pieceHistory),
 	CR_IGNORED(pieceBounds),
+	CR_IGNORED(excludeBegin),
+	CR_IGNORED(excludeEnd),
 	CR_MEMBER(needsBoundariesRecalc)
 ))
 
@@ -49,7 +52,7 @@ void LocalModel::SetLODCount(uint32_t lodCount)
 }
 
 
-void LocalModel::SetModel(const S3DModel* model, bool initialize, bool cacheBounds)
+void LocalModel::SetModel(const S3DModel* model, bool initialize, const SolidObjectDef* def)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	// make sure we do not get called for trees, etc
@@ -57,7 +60,31 @@ void LocalModel::SetModel(const S3DModel* model, bool initialize, bool cacheBoun
 	assert(model->numPieces >= 1);
 
 	pieceHistory.Reset(model->numPieces);
-	pieceBounds.Reset(model->numPieces, cacheBounds);
+	pieceBounds.Reset(model->numPieces, def != nullptr && def->usePieceBoundsCache);
+
+	excludeBegin = excludeEnd = 0;
+	if (def != nullptr && !def->drawBoundsExcludeSubtree.empty()) {
+		const size_t first = model->FindPieceOffset(def->drawBoundsExcludeSubtree);
+		if (first > 0 && first < size_t(model->numPieces)) {
+			// Each model subtree occupies a contiguous span. Resolve it once
+			// from the original model, independent of script piece numbering.
+			size_t end = first + 1;
+			for (size_t i = first; i < end; ++i)
+				end += model->GetPiece(i)->children.size();
+
+			// Invalid names and empty remaining geometry keep the full box.
+			for (size_t i = 0; i < size_t(model->numPieces); ++i) {
+				if (i >= first && i < end)
+					continue;
+				if (!model->GetPiece(i)->HasGeometryData())
+					continue;
+
+				excludeBegin = static_cast<uint32_t>(first);
+				excludeEnd = static_cast<uint32_t>(end);
+				break;
+			}
+		}
+	}
 
 	if (!initialize) {
 		assert(pieces.size() == model->numPieces);
@@ -159,6 +186,9 @@ void LocalModel::UpdateBoundingVolume()
 	const auto bounds = pieceBounds.Update(pieces.size(), [this](size_t begin, size_t end) {
 		PieceBoundsCache::Box box;
 		for (size_t i = begin; i < end; ++i) {
+			if (i >= excludeBegin && i < excludeEnd)
+				continue;
+
 			const auto& lmPiece = pieces[i];
 			const auto& tra = lmPiece.GetModelSpaceTransform();
 			const S3DModelPiece* piece = lmPiece.original;
