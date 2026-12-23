@@ -239,7 +239,7 @@ void CUnit::PreInit(const UnitLoadParams& params)
 	zsize = ((buildFacing & 1) == 1) ? unitDef->xsize : unitDef->zsize;
 
 
-	localModel.SetModel(model = unitDef->LoadModel(), true, unitDef);
+	localModel.SetModel(model = unitDef->LoadModel(), true, unitDef->usePieceBoundsCache);
 
 	collisionVolume = unitDef->collisionVolume;
 	selectionVolume = unitDef->selectionVolume;

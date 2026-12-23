@@ -324,9 +324,7 @@ bool CCollisionHandler::IntersectPieceTree(
 	// to object's axes (unlike a regular CV this is positioned
 	// relative to o->pos, so pass scale=0 to ignore the normal
 	// relMidPos translation)
-	// A game can switch to piece tests at runtime. A box that omits
-	// decoration cannot safely reject those tests.
-	if (!lm.HasExcludedPieces() && !CCollisionHandler::Intersect(o, bv, m, p0, p1, cq, 0.0f))
+	if (!CCollisionHandler::Intersect(o, bv, m, p0, p1, cq, 0.0f))
 		return false;
 
 	return (IntersectPiecesHelper(o, m, p0, p1, cq));
