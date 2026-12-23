@@ -1119,7 +1119,7 @@ void CGame::ResizeEvent()
 		SCOPED_ONCE_TIMER("Game::ViewResize")
 
 		if (minimap != nullptr)
-			minimap->UpdateGeometry();
+			minimap->ViewResize();
 
 		//recreate water on resize (lazy but works)
 		const auto wt = IWater::GetWater()->GetID();

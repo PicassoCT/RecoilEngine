@@ -43,6 +43,7 @@ public:
 
 
 private:
+	static void FinishLoading();
 	static CLoadScreen* singleton;
 
 	ILoadSaveHandler* saveFile;
@@ -57,6 +58,7 @@ private:
 	CGameLoadThread gameLoadThread;
 
 	bool mtLoading;
+	bool resizePending = false;
 
 	spring_time lastDrawTime;
 };

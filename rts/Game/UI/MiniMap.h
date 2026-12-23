@@ -43,6 +43,7 @@ public:
 	float3 GetMapPosition(int x, int y) const;
 	CUnit* GetSelectUnit(const float3& pos) const;
 
+	void ViewResize();
 	void UpdateGeometry();
 	void SetGeometry(int px, int py, int sx, int sy);
 

@@ -488,10 +488,22 @@ void CMiniMap::SetGeometry(int px, int py, int sx, int sy)
 }
 
 
+void CMiniMap::ViewResize()
+{
+	// Native positions are configured from the top, then stored in GL
+	// coordinates. The mouse box still refers to the previous viewport.
+	if (!slaveDrawMode && !globalRendering->dualScreenMode) {
+		const int oldHeight = mapBox.ymin + curDim.y + curPos.y;
+		auto& pos = maximized ? oldPos : curPos;
+		pos.y += globalRendering->viewSizeY - oldHeight;
+	}
+
+	UpdateGeometry();
+}
+
 void CMiniMap::UpdateGeometry()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	// keep the same distance to the top
 	if (globalRendering->dualScreenMode) {
 		if (aspectRatio) {
 			const MINIMAP_POSITION position = globalRendering->viewPosX > globalRendering->dualViewPosX ? MINIMAP_POSITION_RIGHT : MINIMAP_POSITION_LEFT;

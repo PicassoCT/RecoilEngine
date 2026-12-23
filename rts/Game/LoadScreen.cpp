@@ -179,11 +179,19 @@ void CLoadScreen::Kill()
 
 /******************************************************************************/
 
-static void FinishedLoading()
+void CLoadScreen::FinishLoading()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	const bool resize = singleton->resizePending;
+	DeleteInstance();
+
 	if (gu->globalQuit)
 		return;
+
+	// The loading screen owned resize events while the minimap and LuaUI
+	// were being created. Apply the final geometry after the loader joins.
+	if (resize)
+		game->ResizeEvent();
 
 	// send our playername to the server to indicate we finished loading
 	const CPlayer* p = playerHandler.Player(gu->myPlayerNum);
@@ -208,8 +216,7 @@ void CLoadScreen::CreateDeleteInstance(std::string&& mapFileName, std::string&& 
 		return;
 
 	// not mtLoading, Game::Load has completed and we can go
-	DeleteInstance();
-	FinishedLoading();
+	FinishLoading();
 }
 
 bool CLoadScreen::CreateInstance(std::string&& mapFileName, std::string&& modFileName, ILoadSaveHandler* saveFile)
@@ -238,6 +245,7 @@ void CLoadScreen::DeleteInstance()
 void CLoadScreen::ResizeEvent()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	resizePending = true;
 	if (luaIntro != nullptr)
 		luaIntro->ViewResize();
 }
@@ -280,8 +288,7 @@ bool CLoadScreen::Update()
 	}
 
 	if (game->IsDoneLoading()) {
-		CLoadScreen::DeleteInstance();
-		FinishedLoading();
+		FinishLoading();
 		return true;
 	}
 
