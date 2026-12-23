@@ -98,10 +98,11 @@ void CSolidObject::PostLoad()
 	// not saved (custom palette colors are not either), so start from the team color again
 	paletteIndex = static_cast<uint16_t>(team);
 
-	if ((model = GetDef()->LoadModel()) == nullptr)
+	const auto* def = GetDef();
+	if ((model = def->LoadModel()) == nullptr)
 		return;
 
-	localModel.SetModel(model, false);
+	localModel.SetModel(model, false, def->usePieceBoundsCache);
 }
 
 

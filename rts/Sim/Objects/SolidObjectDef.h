@@ -68,6 +68,7 @@ public:
 	bool selectable;
 	bool upright;
 	bool reclaimable;
+	bool usePieceBoundsCache = false;
 
 	// must be mutable because models are lazy-loaded even for defs
 	mutable S3DModel* model;

@@ -6,6 +6,7 @@
 
 #include "LocalModelPiece.hpp"
 #include "PieceTransformHistory.hpp"
+#include "PieceBoundsCache.hpp"
 #include "Sim/Misc/CollisionVolume.h"
 #include "Lua/LuaObjectMaterial.h"
 
@@ -50,10 +51,13 @@ struct LocalModel
 		DrawPiecesLOD(luaMaterialData.GetCurrentLOD());
 	}
 
-	void SetModel(const S3DModel* model, bool initialize = true);
+	void SetModel(const S3DModel* model, bool initialize = true, bool cacheBounds = false);
 	void SetLODCount(unsigned int lodCount);
 	void UpdateBoundingVolume();
-	void QueuePieceTransform(uint32_t index) { pieceHistory.Mark(index); }
+	void QueuePieceTransform(uint32_t index) {
+		pieceHistory.Mark(index);
+		pieceBounds.Mark(index);
+	}
 	void UpdateDirtyPieceTransforms();
 	void SavePrevPieceTransforms();
 
@@ -99,5 +103,6 @@ private:
 	LuaObjectMaterialData luaMaterialData;
 
 	PieceTransformHistory pieceHistory;
+	PieceBoundsCache pieceBounds;
 	bool needsBoundariesRecalc = true;
 };

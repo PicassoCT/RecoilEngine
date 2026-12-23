@@ -710,6 +710,7 @@ UnitDef::UnitDef(const LuaTable& udTable, const std::string& unitName, int id)
 	// all CUnit instances hold a copy of this object
 	ParseCollisionVolume(udTable);
 	ParseSelectionVolume(udTable);
+	usePieceBoundsCache = udTable.GetBool("usePieceBoundsCache", false);
 
 	{
 		const LuaTable& buildsTable = udTable.SubTable("buildOptions");

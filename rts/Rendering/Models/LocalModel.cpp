@@ -12,6 +12,7 @@ CR_REG_METADATA(LocalModel, (
 	CR_MEMBER(boundingVolume),
 	CR_IGNORED(luaMaterialData),
 	CR_IGNORED(pieceHistory),
+	CR_IGNORED(pieceBounds),
 	CR_MEMBER(needsBoundariesRecalc)
 ))
 
@@ -48,7 +49,7 @@ void LocalModel::SetLODCount(uint32_t lodCount)
 }
 
 
-void LocalModel::SetModel(const S3DModel* model, bool initialize)
+void LocalModel::SetModel(const S3DModel* model, bool initialize, bool cacheBounds)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	// make sure we do not get called for trees, etc
@@ -56,6 +57,7 @@ void LocalModel::SetModel(const S3DModel* model, bool initialize)
 	assert(model->numPieces >= 1);
 
 	pieceHistory.Reset(model->numPieces);
+	pieceBounds.Reset(model->numPieces, cacheBounds);
 
 	if (!initialize) {
 		assert(pieces.size() == model->numPieces);
@@ -154,44 +156,45 @@ void LocalModel::UpdateBoundingVolume()
 {
 	ZoneScoped;
 
-	// bounding-box extrema (local space)
-	float3 bbMins = DEF_MIN_SIZE;
-	float3 bbMaxs = DEF_MAX_SIZE;
+	const auto bounds = pieceBounds.Update(pieces.size(), [this](size_t begin, size_t end) {
+		PieceBoundsCache::Box box;
+		for (size_t i = begin; i < end; ++i) {
+			const auto& lmPiece = pieces[i];
+			const auto& tra = lmPiece.GetModelSpaceTransform();
+			const S3DModelPiece* piece = lmPiece.original;
 
-	for (const auto& lmPiece: pieces) {
-		const auto& tra = lmPiece.GetModelSpaceTransform();
-		const S3DModelPiece* piece = lmPiece.original;
+			// skip empty pieces or bounds will not be sensible
+			if (!piece->HasGeometryData())
+				continue;
 
-		// skip empty pieces or bounds will not be sensible
-		if (!piece->HasGeometryData())
-			continue;
+			// transform only the corners of the piece's bounding-box
+			const float3 pMins = piece->mins;
+			const float3 pMaxs = piece->maxs;
+			const float3 verts[8] = {
+				// bottom
+				float3(pMins.x,  pMins.y,  pMins.z),
+				float3(pMaxs.x,  pMins.y,  pMins.z),
+				float3(pMaxs.x,  pMins.y,  pMaxs.z),
+				float3(pMins.x,  pMins.y,  pMaxs.z),
+				// top
+				float3(pMins.x,  pMaxs.y,  pMins.z),
+				float3(pMaxs.x,  pMaxs.y,  pMins.z),
+				float3(pMaxs.x,  pMaxs.y,  pMaxs.z),
+				float3(pMins.x,  pMaxs.y,  pMaxs.z),
+			};
 
-		// transform only the corners of the piece's bounding-box
-		const float3 pMins = piece->mins;
-		const float3 pMaxs = piece->maxs;
-		const float3 verts[8] = {
-			// bottom
-			float3(pMins.x,  pMins.y,  pMins.z),
-			float3(pMaxs.x,  pMins.y,  pMins.z),
-			float3(pMaxs.x,  pMins.y,  pMaxs.z),
-			float3(pMins.x,  pMins.y,  pMaxs.z),
-			// top
-			float3(pMins.x,  pMaxs.y,  pMins.z),
-			float3(pMaxs.x,  pMaxs.y,  pMins.z),
-			float3(pMaxs.x,  pMaxs.y,  pMaxs.z),
-			float3(pMins.x,  pMaxs.y,  pMaxs.z),
-		};
+			for (const float3& v: verts) {
+				const float3 vertex = tra * v;
 
-		for (const float3& v: verts) {
-			const float3 vertex = tra * v;
-
-			bbMins = float3::min(bbMins, vertex);
-			bbMaxs = float3::max(bbMaxs, vertex);
+				box.mins = float3::min(box.mins, vertex);
+				box.maxs = float3::max(box.maxs, vertex);
+			}
 		}
-	}
+		return box;
+	});
 
 	// note: offset is relative to object->pos
-	boundingVolume.InitBox(bbMaxs - bbMins, (bbMaxs + bbMins) * 0.5f);
+	boundingVolume.InitBox(bounds.maxs - bounds.mins, (bounds.maxs + bounds.mins) * 0.5f);
 
 	needsBoundariesRecalc = false;
 }

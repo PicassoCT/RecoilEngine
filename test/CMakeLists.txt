@@ -184,6 +184,12 @@ endif()
 	add_spring_test(PieceTransformHistory "engine/Rendering/testPieceTransformHistory.cpp;${test_Catch_main}" "" "")
 
 ################################################################################
+### PieceBoundsCache
+	add_spring_test(PieceBoundsCache
+		"engine/Rendering/testPieceBoundsCache.cpp;${ENGINE_SOURCE_DIR}/System/float3.cpp;${test_Catch_main}"
+		"" "-DNOT_USING_CREG -DBUILDING_AI")
+
+################################################################################
 ### PieceInstancing
 	add_spring_test(PieceInstancing "engine/Rendering/testPieceInstancing.cpp;${test_Catch_main}" "" "")
 
